@@ -11,13 +11,13 @@ reg = { -- 2-byte words
 	di = 0; -- dest
 	-- (end normal access)
 	ip = 0; -- instr
-	fl = {
-		c = false; -- carry
-		z = false; -- zero
-		s = false; -- sign
-		o = false; -- overflow
-	}; -- flags
 }
+fl = {
+	c = false; -- carry
+	z = false; -- zero
+	s = false; -- sign
+	o = false; -- overflow
+} -- flags
 
 -- io.input():setvbuf("no")
 -- io.output():setvbuf("no")
@@ -43,25 +43,14 @@ do
 	end
 end
 
-trap = ({...})[2]
+trap = ({...})[2] and true or false -- haha
 
 function drow(x) return x // (1 << 8), x % (1 << 8) end
 function word(x, y) return x * (1 << 8) + y end
-function dword(x) return x // (1 << 16), x % (1 << 16) end
 
-function nibb(x, y) return x * (1 << 4) + y end
-function bbin(x) return x // (1 << 4), x % (1 << 4) end
 function regidx(x) return regn[(x >> 4) + 1] end
--- function gbit(x, b) return (x >> b) % 2 == 1 end
 function sign(x) return (x >> 16 - 1) % 2 == 1 end
 
-function upsign(x)
-	if x >= 1 << 16 - 1 then
-		return x - (1 << 16)
-	else
-		return x
-	end
-end
 function upabs(x)
 	if x >= 1 << 16 - 1 then
 		return (1 << 16) - x
@@ -79,13 +68,13 @@ function tdiv(a, b)
 end
 
 function aflags(x, c, o)
-	reg.fl.c = c
-	reg.fl.z = x == 0
-	reg.fl.s = sign(x)
-	reg.fl.o = o
+	fl.c = c
+	fl.z = x == 0
+	fl.s = sign(x)
+	fl.o = o
 	return x
 end
-function bflags(x) return aflags(x, reg.fl.c, reg.fl.o) end
+function bflags(x) return aflags(x, fl.c, fl.o) end
 
 function halfreg(x)
 	if x >= 8 then
@@ -123,7 +112,7 @@ function step()
 	end
 
 	-- Register IDs are packed first/high nibble, second/low nibble.
-	local r1, r2 = bbin(b1)
+	local r1, r2 = b1 // (1 << 4), b1 % (1 << 4)
 	if b0 == 0x00 then -- nop
 	elseif b0 == 0x01 then -- mov reg->imm
 		ram[word(b2, b3)],
@@ -197,7 +186,7 @@ function step()
 		)
 	elseif b0 == 0x12 then -- adc reg, reg
 		local a, b = reg[regn[r1 + 1]], reg[regn[r2 + 1]]
-		local res = (b + a + (reg.fl.c and 1 or 0)) % (1 << 16)
+		local res = (b + a + (fl.c and 1 or 0)) % (1 << 16)
 		reg[regn[r2 + 1]] = aflags(
 			res,
 			sign(res),
@@ -214,7 +203,7 @@ function step()
 		)
 	elseif b0 == 0x14 then -- sbb reg, reg
 		local a, b = reg[regn[r1 + 1]], reg[regn[r2 + 1]]
-		local res = (b - (a + (reg.fl.c and 1 or 0))) % (1 << 16)
+		local res = (b - (a + (fl.c and 1 or 0))) % (1 << 16)
 		reg[regn[r2 + 1]] = aflags(
 			res,
 			sign(res),
@@ -282,27 +271,27 @@ function step()
 		ipc = true
 		reg.ip = reg[regn[r1 + 1]]
 	elseif b0 == 0x26 then -- jy_ dat (j_)
-		if reg.fl[fln[b1 + 1]] then
+		if fl[fln[b1 + 1]] then
 			ipc = true
 			reg.ip = word(b2, b3)
 		end
 	elseif b0 == 0x27 then -- jy_ reg (j_)
-		if reg.fl[fln[b1 + 1]] then
+		if fl[fln[b1 + 1]] then
 			ipc = true
 			reg.ip = reg[regidx(b2)]
 		end
 	elseif b0 == 0x28 then -- jn_ dat
-		if not reg.fl[fln[b1 + 1]] then
+		if not fl[fln[b1 + 1]] then
 			ipc = true
 			reg.ip = word(b2, b3)
 		end
 	elseif b0 == 0x29 then -- jn_ reg
-		if not reg.fl[fln[b1 + 1]] then
+		if not fl[fln[b1 + 1]] then
 			ipc = true
 			reg.ip = reg[regidx(b2)]
 		end
 	elseif b0 == 0x2A then -- st_ bool (stcc/clcc)
-		reg.fl[fln[b1 + 1]] = b2 == 0
+		fl[fln[b1 + 1]] = b2 == 0
 
 	elseif b0 == 0x2B then -- cal dat (call)
 		ipc = true
@@ -345,7 +334,7 @@ function int(b1, b2, b3)
 		os.exit(b2)
 	elseif b1 == 1 then
 		local try = io.read(1):bytes()[1]
-		if try then reg.ax = try else reg.fl.z = true end
+		if try then reg.ax = try else fl.z = true end
 	elseif b1 == 2 then
 		io.write(string.char(reg.ax))
 	else
